@@ -1,0 +1,72 @@
+# 全局配置
+global:
+  appName: springboot-demo  # 应用名称（用于资源名、标签前缀）
+  namespace: default        # 部署命名空间（可通过 --namespace 覆盖）
+
+# 新版本号参数（部署时通过 --set newVersion=xxx 传入，无需指定环境）
+newVersion: ""
+
+# 蓝环境基础配置（版本默认由 newVersion 覆盖）
+blue:
+  version: {{ default "v1.0.0" .Values.newVersion }}
+  image: {{ printf "springboot-bluegreen-demo:%s" (default "v1.0.0" .Values.newVersion) }}
+  replicas: 3  # 副本数
+  keep: true   # 是否保留环境（true=不删除，false=部署后清理）
+  env:         # 容器环境变量
+    - name: ENV
+      value: "blue"
+    - name: VERSION
+      value: {{ default "v1.0.0" .Values.newVersion }}
+
+# 绿环境基础配置（与蓝环境结构一致）
+green:
+  version: {{ default "v1.0.0" .Values.newVersion }}
+  image: {{ printf "springboot-bluegreen-demo:%s" (default "v1.0.0" .Values.newVersion) }}
+  replicas: 3
+  keep: true
+  env:
+    - name: ENV
+      value: "green"
+    - name: VERSION
+      value: {{ default "v1.0.0" .Values.newVersion }}
+
+# 容器配置（健康检查、端口等）
+container:
+  port: 8080  # SpringBoot 容器内部端口
+  livenessProbe:  # 存活探针（检测容器是否运行）
+    httpGet:
+      path: /actuator/health
+      port: 8080
+    initialDelaySeconds: 30  # 启动后延迟30秒开始探测
+    periodSeconds: 10        # 每10秒探测一次
+    timeoutSeconds: 5        # 探测超时时间
+  readinessProbe:  # 就绪探针（检测容器是否可接收流量）
+    httpGet:
+      path: /actuator/health
+      port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+
+# Service 配置（流量入口）
+service:
+  type: NodePort  # 测试用 NodePort，生产用 ClusterIP + Ingress
+  port: 80        # Service 暴露端口（集群内部访问）
+  targetPort: 8080  # 转发到容器的端口
+  nodePort: 30080   # 宿主机端口（范围 30000-32767，可选）
+  autoSwitch: false # 是否自动切换流量（true=部署后自动切，false=手动切）
+
+# Ingress 配置（生产环境对外暴露用）
+ingress:
+  enabled: true               # 是否启用 Ingress
+  host: demo.example.com      # 自定义域名（需解析到 Ingress 节点）
+  path: /                     # 访问路径
+  pathType: Prefix            # 路径匹配类型
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /  # 路径重写
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"  # 测试环境关闭 HTTPS 重定向
+  tls: []                     # HTTPS 配置（生产环境添加，示例如下）
+  # tls:
+  #   - hosts:
+  #     - demo.example.com
+  #     secretName: demo-tls-secret  # 证书 Secret 名称

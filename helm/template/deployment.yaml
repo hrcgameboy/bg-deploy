@@ -1,0 +1,97 @@
+  {{/* 自动获取目标环境（闲置环境，部署新版本）和激活环境（当前流量环境） */}}
+    { { - $targetEnv := include "springboot-bluegreen.auto.targetEnv" . | trim - } }
+    { { - $activeEnv := include "springboot-bluegreen.detect.activeEnv" . | trim - } }
+    { { - $targetConfig := include "springboot-bluegreen.targetEnv.config" . | fromYaml - } }
+    { { - $activeConfig := include "springboot-bluegreen.activeEnv.config" . | fromYaml - } }
+
+    {{/* 1. 部署目标环境（闲置环境，新版本） */}}
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: { { printf "%s-%s" .Values.global.appName $targetEnv } }
+    labels:
+      { { - include "springboot-bluegreen.labels" . | nindent 4 } }
+      env: { { $targetEnv } }
+  spec:
+    replicas: { { $targetConfig.replicas } }
+    selector:
+      matchLabels:
+        app: { { .Values.global.appName } }
+        env: { { $targetEnv } }
+    strategy:
+      rollingUpdate:
+        maxSurge: 1        # 滚动更新时最大可新增的 Pod 数
+        maxUnavailable: 0  # 滚动更新时最大不可用的 Pod 数（零停机）
+    template:
+      metadata:
+        labels:
+          app: { { .Values.global.appName } }
+          env: { { $targetEnv } }
+          { { - include "springboot-bluegreen.labels" . | nindent 8 } }
+      spec:
+        containers:
+          - name: { { .Values.global.appName } }
+            image: { { $targetConfig.image } }
+            imagePullPolicy: IfNotPresent  # 镜像拉取策略（本地有则不拉）
+            ports:
+              - containerPort: { { .Values.container.port } }
+            env:
+              { { - toYaml $targetConfig.env | nindent 12 } }
+            livenessProbe:
+              { { - toYaml .Values.container.livenessProbe | nindent 12 } }
+            readinessProbe:
+              { { - toYaml .Values.container.readinessProbe | nindent 12 } }
+            resources: # 资源限制（可选，根据集群配置）
+              limits:
+                cpu: "1"
+                memory: "1Gi"
+              requests:
+                cpu: "500m"
+                memory: "512Mi"
+    ---
+    {{/* 2. 保留激活环境（当前流量环境，旧版本） */}}
+    { { - if $activeConfig.keep - } }  # 若 keep=true，保留激活环境
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: { { printf "%s-%s" .Values.global.appName $activeEnv } }
+    labels:
+      { { - include "springboot-bluegreen.labels" . | nindent 4 } }
+      env: { { $activeEnv } }
+  spec:
+    replicas: { { $activeConfig.replicas } }
+    selector:
+      matchLabels:
+        app: { { .Values.global.appName } }
+        env: { { $activeEnv } }
+    strategy:
+      rollingUpdate:
+        maxSurge: 1
+        maxUnavailable: 0
+    template:
+      metadata:
+        labels:
+          app: { { .Values.global.appName } }
+          env: { { $activeEnv } }
+          { { - include "springboot-bluegreen.labels" . | nindent 8 } }
+      spec:
+        containers:
+          - name: { { .Values.global.appName } }
+            image: { { $activeConfig.image } }
+            imagePullPolicy: IfNotPresent
+            ports:
+              - containerPort: { { .Values.container.port } }
+            env:
+              { { - toYaml $activeConfig.env | nindent 12 } }
+            livenessProbe:
+              { { - toYaml .Values.container.livenessProbe | nindent 12 } }
+            readinessProbe:
+              { { - toYaml .Values.container.readinessProbe | nindent 12 } }
+            resources:
+              limits:
+                cpu: "1"
+                memory: "1Gi"
+              requests:
+                cpu: "500m"
+                memory: "512Mi"
+    { { - end - } }

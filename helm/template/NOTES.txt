@@ -1,0 +1,37 @@
+{{- $targetEnv := include "springboot-bluegreen.auto.targetEnv" . | trim -}}
+{{- $activeEnv := include "springboot-bluegreen.detect.activeEnv" . | trim -}}
+{{- $serviceName := printf "%s-service" .Values.global.appName -}}
+{{- $ingressHost := .Values.ingress.host -}}
+
+SpringBoot 蓝绿部署完成！
+
+======================= 部署信息 =======================
+- 应用名称：{{ .Values.global.appName }}
+- 当前激活环境（接收流量）：{{ $activeEnv }}
+- 目标环境（新版本部署）：{{ $targetEnv }}
+- 应用版本：{{ default .Values.appVersion .Values.newVersion }}
+- 命名空间：{{ .Release.Namespace }}
+
+======================= 访问方式 =======================
+{{- if eq .Values.service.type "NodePort" }}
+NodePort 访问：
+  http://<K8s节点IP>:{{ .Values.service.nodePort }}
+{{- end }}
+
+{{- if .Values.ingress.enabled }}
+Ingress 访问（需域名解析）：
+  http://{{ $ingressHost }}
+{{- end }}
+
+======================= 操作命令 =======================
+1. 查看 Pod 状态：
+   kubectl get pods -l app={{ .Values.global.appName }} -n {{ .Release.Namespace }}
+
+2. 手动切换流量（当 service.autoSwitch=false 时）：
+   helm upgrade {{ .Release.Name }} ./springboot-bluegreen --set service.autoSwitch=true
+
+3. 回滚到上一版本：
+   helm rollback {{ .Release.Name }} 1
+
+4. 清理旧环境（保留 Deployment，释放 Pod 资源）：
+   helm upgrade {{ .Release.Name }} ./springboot-bluegreen --set {{ $activeEnv }}.replicas=0

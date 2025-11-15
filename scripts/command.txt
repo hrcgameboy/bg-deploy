@@ -1,0 +1,38 @@
+前置准备
+# 1. 创建目录结构
+mkdir -p /springboot-bluegreen/{app/target,config,scripts}
+
+# 2. 上传所有配置文件和脚本到对应目录
+# - 把 .env 上传到 /springboot-bluegreen/
+# - 把 nginx.conf 上传到 /springboot-bluegreen/config/
+# - 把 Dockerfile 上传到 /springboot-bluegreen/app/
+# - 把所有 .sh 脚本上传到 /springboot-bluegreen/scripts/
+# - 把 SpringBoot 代码上传到 /springboot-bluegreen/app/（或通过 Git 拉取）
+
+# 3. 给脚本添加执行权限
+chmod +x /springboot-bluegreen/scripts/*.sh
+
+# 4. 替换 Nginx 配置（若本地已有 Nginx，备份并替换）
+cp /springboot-bluegreen/config/nginx.conf /etc/nginx/nginx.conf  # 替换系统 Nginx 配置
+systemctl restart nginx
+
+
+-------------------------
+首次部署（v1.0.0）
+cd /springboot-bluegreen/scripts
+./deploy.sh v1.0.0
+
+发布新版本（v2.0.0，自动部署到绿环境）
+cd /springboot-bluegreen/scripts
+./deploy.sh v2.0.0
+
+回滚（若 v2.0.0 有问题）
+cd /springboot-bluegreen/scripts
+./rollback.sh
+
+清理旧环境（可选）
+# 清理当前激活环境的旧环境（例：当前激活 green，清理 blue）
+ACTIVE_ENV=$(./detect_env.sh)
+OLD_ENV=$([ "$ACTIVE_ENV" == "blue" ] && echo "green" || echo "blue")
+docker stop ${APP_NAME}-${OLD_ENV} || true
+docker rm ${APP_NAME}-${OLD_ENV} || true

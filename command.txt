@@ -1,0 +1,42 @@
+前置准备
+# 1. 创建命名空间（可选，默认 default）
+kubectl create namespace springboot-demo-ns
+
+# 2. 应用 RBAC 权限（给 Helm 授权查询 Service）
+helm template ./springboot-bluegreen -s rbac.yaml | kubectl apply -f -
+
+首次部署
+helm install springboot-demo ./springboot-bluegreen --namespace springboot-demo-ns --set newVersion=v1.0.0
+
+发布新版本（自动部署到闲置环境，无需指定颜色）
+# 先不切换流量，手动验证
+helm upgrade springboot-demo ./springboot-bluegreen --namespace springboot-demo-ns --set newVersion=v2.0.0 --set service.autoSwitch=false
+
+验证目标环境（示例：绿环境 v2.0.0）
+# 查看目标环境 Pod（自动获取目标环境名称）
+TARGET_ENV=$(helm template ./springboot-bluegreen --namespace springboot-demo-ns -s templates/_helpers.tpl | grep -oP '(?<=springboot-bluegreen.auto.targetEnv").*?(?=")' | trim)
+kubectl get pods -l env=$TARGET_ENV -n springboot-demo-ns
+
+# 端口转发验证
+kubectl port-forward pod/$(kubectl get pods -l env=$TARGET_ENV -n springboot-demo-ns -o jsonpath='{.items[0].metadata.name}') 8082:8080 -n springboot-demo-ns
+# 访问 http://localhost:8082 验证新版本功能
+
+切换流量（手动切换，生产环境推荐）
+helm upgrade springboot-demo ./springboot-bluegreen --namespace springboot-demo-ns --set service.autoSwitch=true  # 自动切换到目标环境
+
+回滚（快速切回旧环境）
+# 方式 1：通过 helm rollback 回滚 Chart 版本
+helm rollback springboot-demo 1 -n springboot-demo-ns
+
+# 方式 2：重新部署旧版本，自动切换
+helm upgrade springboot-demo ./springboot-bluegreen \
+  --namespace springboot-demo-ns \
+  --set newVersion=v1.0.0 \
+  --set service.autoSwitch=true
+
+清理旧环境
+# 自动获取旧环境名称（当前激活环境的相反环境）
+OLD_ENV=$(helm template ./springboot-bluegreen --namespace springboot-demo-ns -s templates/_helpers.tpl | grep -oP '(?<=springboot-bluegreen.detect.activeEnv").*?(?=")' | trim)
+helm upgrade springboot-demo ./springboot-bluegreen \
+  --namespace springboot-demo-ns \
+  --set $OLD_ENV.replicas=0  # 旧环境副本数设为 0，释放资源

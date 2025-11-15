@@ -1,0 +1,14 @@
+apiVersion: v2
+name: springboot-bluegreen
+description: 自动选色的 SpringBoot 蓝绿部署 Helm Chart
+type: application
+version: 0.2.0  # Chart 版本（与应用版本区分）
+appVersion: "v1.0.0"  # 应用默认版本
+keywords:
+  - springboot
+  - bluegreen
+  - deployment
+home: https://github.com/your-repo/springboot-bluegreen
+maintainers:
+  - name: Your Name
+    email: your-email@example.com

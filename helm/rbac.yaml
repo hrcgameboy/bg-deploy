@@ -1,0 +1,24 @@
+# 用于授权执行 Helm 命令的账号（如 Jenkins 服务账号）查询 K8s Service 资源
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.global.appName }}-helm-role
+  namespace: {{ .Values.global.namespace }}
+rules:
+  - apiGroups: [""]  # 核心 API 组（Service 属于该组）
+    resources: ["services"]
+    verbs: ["get", "list", "watch"]  # 允许查询 Service 资源（lookup 函数需）
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.global.appName }}-helm-binding
+  namespace: {{ .Values.global.namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: default  # 执行 Helm 命令的服务账号（默认是 default，根据实际修改）
+    namespace: {{ .Values.global.namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Values.global.appName }}-helm-role
+  apiGroup: rbac.authorization.k8s.io
